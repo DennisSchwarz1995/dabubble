@@ -24,7 +24,7 @@ export class PasswordResetComponent {
   sendPasswordResetMail() {
     this.afAuth
       .sendPasswordResetEmail(this.email, {
-        url: 'https://dabubble-5d76a.firebaseapp.com/new-password',
+        url: `${window.location.origin}/new-password`,
       })
       .then(() => {
         this.toastService.showToast('Email gesendet!');

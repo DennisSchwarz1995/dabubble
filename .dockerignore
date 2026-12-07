@@ -1,0 +1,14 @@
+node_modules
+dist
+.angular
+.firebase
+.git
+.github
+.vscode
+coverage
+docker-compose.yml
+.env
+.env.*
+*.md
+firebase.json
+.firebaserc
