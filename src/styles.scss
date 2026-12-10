@@ -233,10 +233,6 @@ html {
   @include size(32px, 32px);
   border-radius: 30px;
   transition: 225ms ease-in-out;
-  &:hover {
-    background: $border-color-purple;
-    cursor: pointer;
-  }
 }
 
 .auth-input-icon-container {
