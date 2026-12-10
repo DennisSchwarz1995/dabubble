@@ -90,7 +90,11 @@ export class WorkspaceChannelsComponent {
       await this.addUserToWelcomeChannel();
       await this.addWelcomeMessageToWelcomeChannel();
       await this.addAnswersToWelcomeMessage();
-      const welcomeChannel = this.getWelcomeChannel();
+      const welcomeChannel =
+        this.getWelcomeChannel() ||
+        (this.newWelcomeChannelId
+          ? ({ ...this.welcomeChannel, id: this.newWelcomeChannelId } as Channel)
+          : undefined);
       
       if(welcomeChannel){
         this.activateChannel(welcomeChannel)

@@ -15,18 +15,18 @@
 
     @if(showSubmenu){
         <div class="workspace-section-submenu workspace-user-div" @submenuAnimation>
-            @if (currentUser && currentUser.firstName !== 'Guest') {
-                <div class="user-div">
+            @if (currentUser && currentUser.id !== 'guest') {
+                <div class="user-div" [class.active]="activeUser?.id === currentUser.id" (click)="activateChat(currentUser)">
                     <div class="user-avatar-div">
                         <img src="{{currentUser.avatar}}" class="user-img">
                         <div class="online online-marker"></div>
                     </div>
-                    <span class="user-name">{{currentUser.firstName + ' ' + currentUser.lastName}} (Du)</span>
+                    <span class="user-name">{{ (currentUser.firstName + ' ' + currentUser.lastName).trim() }} (Du)</span>
                 </div>
             }
             
             @for (user of allUsers; track $index) {
-                <div class="user-div" [class.active]="activeUser === user" (click)="activateChat(user)">
+                <div class="user-div" [class.active]="activeUser?.id === user.id" (click)="activateChat(user)">
                     <div class="user-avatar-div">
                         <img src="{{user.avatar}}" class="user-img">
                         <div class="online-marker" [ngClass]="{ online: user.isOnline, offline: !user.isOnline }"></div>

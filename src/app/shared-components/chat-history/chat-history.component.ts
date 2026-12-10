@@ -163,7 +163,13 @@ export class ChatHistoryComponent {
   
     this.messages$ = combineLatest([senderMessages$, receiverMessages$]).pipe(
       takeUntil(this.unsubscribe$), 
-      map(([senderMessages, receiverMessages]) => [...senderMessages, ...receiverMessages]), 
+      map(([senderMessages, receiverMessages]) =>
+        Array.from(
+          new Map(
+            [...senderMessages, ...receiverMessages].map((m) => [m.id, m])
+          ).values()
+        )
+      ), 
       map((messages) => messages.sort((a, b) => new Date(b.timeStamp).getTime() - new Date(a.timeStamp).getTime())) 
      );
 

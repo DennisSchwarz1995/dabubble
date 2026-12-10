@@ -62,7 +62,11 @@
                     <img src="{{userData?.avatar}}" class="large-user-img">
                     <span class="user-name-span">{{userData?.firstName + ' ' + userData?.lastName}}</span>
                 </div>
-                <span class="info-span">Diese Unterhaltung findet nur zwischen dir und <span class="blue" (click)="showUserProfile()">&#64;{{userData?.firstName + ' ' + userData?.lastName}}</span> statt.</span>
+                @if(currentUser?.id === userData?.id) {
+                    <span class="info-span"><span class="blue">Dieser Raum ist nur für dich da.</span> Mache dir Notizen, liste deine To-dos auf oder bewahre Links griffbereit auf.</span>
+                } @else {
+                    <span class="info-span">Diese Unterhaltung findet nur zwischen dir und <span class="blue" (click)="showUserProfile()">&#64;{{userData?.firstName + ' ' + userData?.lastName}}</span> statt.</span>
+                }
             </div>
         } @else {
             @for (dateKey of sortedDateKeys(groupedMessages); track $index) {
