@@ -89,6 +89,7 @@ export class HeaderComponent implements OnInit {
     this.updateScreenSize();
     this.getAllChannels();
     this.loadUsers();
+    this.loadDirectMessages();
 
     this.showSearchBar = false;
     this.showUserProfile = false;
@@ -103,7 +104,12 @@ export class HeaderComponent implements OnInit {
 
     this.authSubscription = this.authService.getUserStatus().subscribe(
       (user) => {
+        const previousUserId = this.user?.id;
         this.user = user;
+        if (user?.id && user.id !== 'guest' && user.id !== previousUserId) {
+          this.getAllChannelsForCurrentUser();
+          this.updateUserDirectMessages();
+        }
       },
       (error) => console.error('Fehler beim Überwachen des Auth-Status:', error)
     );
@@ -153,22 +159,26 @@ export class HeaderComponent implements OnInit {
   }
 
   searchDevspace() {
-    if (!this.searchTerm || this.searchTerm.trim().length === 0) {
+    const rawTerm = this.searchTerm?.trim() ?? '';
+    if (!rawTerm) {
       this.resetSearch();
       return;
     }
 
     this.showDropDown = true;
     this.searching = true;
-    
-    if(this.searchTerm.startsWith('#')){      
-      this.searchOnlyChannels();
-    } else if(this.searchTerm.startsWith('@')){
-      this.searchOnlyUsers();
+
+    if (rawTerm.startsWith('#')) {
+      this.searchOnlyChannels(rawTerm.slice(1).trim().toLowerCase());
+    } else if (rawTerm.startsWith('@')) {
+      this.searchOnlyUsers(rawTerm.slice(1).trim().toLowerCase());
     } else {
-      this.searchUsers();
-      this.getAllPrivateMessages();
-      this.searchChannels();
+      const query = rawTerm.toLowerCase();
+      this.searchChannels(query);
+      this.searchUsers(query);
+      this.filterSearchResults(query);
+      this.filterThreadResults(query);
+      this.filterPrivateMessages(query);
     }
   }
 
@@ -196,16 +206,16 @@ export class HeaderComponent implements OnInit {
   }
 
 
-  searchUsers(){
-    this.searchedUsers = this.users.filter(
-      (filterResult) =>
-        filterResult.firstName
-          .toLowerCase()
-          .includes(this.searchTerm.toLowerCase()) ||
-        filterResult.lastName
-          .toLowerCase()
-          .includes(this.searchTerm.toLowerCase())
-    );
+  searchUsers(query: string = this.searchTerm.trim().toLowerCase()) {
+    this.searchedUsers = this.users.filter((filterResult) => {
+      const fullName = `${filterResult.firstName} ${filterResult.lastName}`
+        .trim()
+        .toLowerCase();
+      return (
+        fullName.includes(query) ||
+        (filterResult.email ?? '').toLowerCase().includes(query)
+      );
+    });
   }
 
   closeUserMenu(){
@@ -214,40 +224,41 @@ export class HeaderComponent implements OnInit {
     }, 20);
   }
 
-  searchOnlyUsers(){
-    if(this.searchTerm.length > 1){
-      const trimmedInput = this.searchTerm.slice(1).toLowerCase();;
-      this.searchedUsers = this.users.filter((user) => 
-        user.firstName
-         .toLowerCase()
-          .includes(trimmedInput.toLowerCase()) ||
-         user.lastName
-          .toLowerCase()
-          .includes(trimmedInput.toLowerCase())
-      );
+  searchOnlyUsers(trimmedInput: string = this.searchTerm.slice(1).trim().toLowerCase()) {
+    this.searchResults = [];
+    this.threadResults = [];
+    this.channelResults = [];
+    this.searchedPrivateMessages = [];
+
+    if (trimmedInput.length > 0) {
+      this.searchUsers(trimmedInput);
     } else {
-      this.searchedUsers = [...this.users]
+      this.searchedUsers = [...this.users];
     }
   }
 
-  searchChannels() {
-    this.channelResults = this.allUserChannels.filter((channel) => channel.name.toLowerCase().includes(this.searchTerm.toLowerCase()));
+  searchChannels(query: string = this.searchTerm.trim().toLowerCase()) {
+    this.channelResults = this.allUserChannels.filter((channel) =>
+      channel.name.toLowerCase().includes(query)
+    );
   }
 
-  searchOnlyChannels(){
+  searchOnlyChannels(trimmedInput: string = this.searchTerm.slice(1).trim().toLowerCase()) {
     this.searchResults = [];
     this.searchedUsers = [];
     this.threadResults = [];
-    if(this.searchTerm.length > 1){
-      const trimmedInput = this.searchTerm.slice(1).toLowerCase();
-      this.channelResults = this.allUserChannels.filter((channel) => channel.name.toLowerCase().includes(trimmedInput));
+    this.searchedPrivateMessages = [];
+
+    if (trimmedInput.length > 0) {
+      this.channelResults = this.allUserChannels.filter((channel) =>
+        channel.name.toLowerCase().includes(trimmedInput)
+      );
     } else {
       this.channelResults = [...this.allUserChannels];
     }
   }
 
-  getAllPrivateMessages() {
-    const userId = this.user?.id;
+  loadDirectMessages() {
     const messagesRef = collection(this.firestore, 'direct-messages');
     this.dms$ = collectionData(messagesRef, {
       idField: 'id',
@@ -258,28 +269,44 @@ export class HeaderComponent implements OnInit {
           changes.map((directMessage) => [directMessage.id, directMessage])
         ).values()
       );
-      this.userDirectMessages = this.allDirectMessages.filter(
-        (message) =>
-          message.senderId === userId || message.receiverId === userId
-      );
-      this.searchedPrivateMessages = this.userDirectMessages.filter((message) =>
-        message.messageText
-          .toLowerCase()
-          .includes(this.searchTerm.toLowerCase())
-      );
+      this.updateUserDirectMessages();
     });
   }
 
+  updateUserDirectMessages() {
+    const userId = this.user?.id;
+    if (!userId || userId === 'guest') {
+      this.userDirectMessages = [];
+      return;
+    }
+    this.userDirectMessages = this.allDirectMessages.filter(
+      (message) =>
+        message.senderId === userId || message.receiverId === userId
+    );
+    if (this.searching && !this.searchTerm.trim().startsWith('#') && !this.searchTerm.trim().startsWith('@')) {
+      this.filterPrivateMessages();
+    }
+  }
+
+  filterPrivateMessages(query: string = this.searchTerm.trim().toLowerCase()) {
+    if (!query) {
+      this.searchedPrivateMessages = [];
+      return;
+    }
+    this.searchedPrivateMessages = this.userDirectMessages.filter((message) =>
+      (message.messageText ?? '').toLowerCase().includes(query)
+    );
+  }
+
   openDirectMessage(senderId: string, receiverId: string) {
-    if (senderId === this.user?.id) {
-      this.receiverUser =
-        this.users.find((user) => user.id === receiverId) ?? null;
-      this.setActiveChat(this.receiverUser as User);
-      this.resetSearch();
+    const targetId = senderId === this.user?.id ? receiverId : senderId;
+    this.receiverUser =
+      targetId === this.user?.id
+        ? this.user
+        : this.users.find((user) => user.id === targetId) ?? null;
+    if (this.receiverUser) {
+      this.setActiveChat(this.receiverUser);
     } else {
-      this.receiverUser =
-        this.users.find((user) => user.id === senderId) ?? null;
-      this.setActiveChat(this.receiverUser as User);
       this.resetSearch();
     }
   }
@@ -300,14 +327,19 @@ export class HeaderComponent implements OnInit {
   async getAllChannelsForCurrentUser() {
     this.getUserChannels();
     await this.fetchMessagesForChannels();
-    this.filterSearchResults();
     await this.fetchMessagesForThreads();
-    this.filterThreadResults();
+    if (this.searching) {
+      this.searchDevspace();
+    }
   }
 
   getUserChannels() {
+    if (!this.user?.id || this.user.id === 'guest') {
+      this.allUserChannels = [];
+      return;
+    }
     this.allUserChannels = this.allChannels.filter((channel) =>
-      channel.userIds.includes(this.user!.id)
+      channel.userIds?.includes(this.user!.id)
     );
   }
 
@@ -329,9 +361,13 @@ export class HeaderComponent implements OnInit {
     this.allMessages = Array.from(messagesMap.values());
   }
 
-  filterSearchResults() {
+  filterSearchResults(query: string = this.searchTerm.trim().toLowerCase()) {
+    if (!query) {
+      this.searchResults = [];
+      return;
+    }
     this.searchResults = this.allMessages.filter((message) =>
-      message.messageText.toLowerCase().includes(this.searchTerm.toLowerCase())
+      (message.messageText ?? '').toLowerCase().includes(query)
     );
   }
 
@@ -351,13 +387,17 @@ export class HeaderComponent implements OnInit {
         referenceMessageId: message.id,
       }));
       answers.forEach((answer) => threadsMap.set(answer.id, answer));
-      this.threadMessages = Array.from(threadsMap.values());
     }
+    this.threadMessages = Array.from(threadsMap.values());
   }
 
-  filterThreadResults() {
+  filterThreadResults(query: string = this.searchTerm.trim().toLowerCase()) {
+    if (!query) {
+      this.threadResults = [];
+      return;
+    }
     this.threadResults = this.threadMessages.filter((message) =>
-      message.messageText.toLowerCase().includes(this.searchTerm.toLowerCase())
+      (message.messageText ?? '').toLowerCase().includes(query)
     );
   }
   async openThread(result: any) {
