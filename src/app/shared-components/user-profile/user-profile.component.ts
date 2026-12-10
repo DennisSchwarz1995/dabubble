@@ -72,9 +72,11 @@ export class UserProfileComponent {
       this.isOwnProfile = this.user?.id === currentUserId;
     }
     this.avatars = this.avatarService.getAvatars();
-    this.selectedAvatar = this.avatarService.getSelectedAvatar();
-    let currentUser = this.auth.currentUser;
-    this.isEmailVerified = currentUser!.emailVerified;
+    this.selectedAvatar = this.user?.avatar || this.avatarService.getSelectedAvatar();
+    const currentUser = this.auth.currentUser;
+    this.isEmailVerified = Boolean(
+      currentUser?.emailVerified || currentUser?.isAnonymous
+    );
 
     this.userService.user$.subscribe((user) => {
       if (user && (!this.userId || user.id === this.userId)) {
@@ -86,6 +88,11 @@ export class UserProfileComponent {
   toggleEdit(): void {
     this.isEditing = !this.isEditing;
     this.selectedAvatar = this.user?.avatar || '';
+    this.userEditfullName = '';
+    this.userEditEmail = '';
+    this.isEmailInUse = false;
+    this.isValidEmail = false;
+    this.isValidName = true;
   }
 
   togglePasswordVerification(): void {
@@ -112,52 +119,63 @@ export class UserProfileComponent {
   }
 
   validateEmail(email: string): void {
-    let emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-    this.isValidEmail = !emailRegex.test(email);
+    if (!email || !email.trim()) {
+      this.isValidEmail = false;
+      return;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    this.isValidEmail = !emailRegex.test(email.trim());
   }
 
   validateFullName(): void {
-    let fullNameParts = this.userEditfullName.trim().split(/\s+/);
+    const trimmed = this.userEditfullName.trim();
+    if (!trimmed) {
+      this.isValidName = true;
+      return;
+    }
+    const fullNameParts = trimmed.split(/\s+/);
     this.isValidName = fullNameParts.length >= 2;
   }
 
 
   async saveEditingChanges(): Promise<void> {
     try {
-      let user = this.auth.currentUser;
+      const user = this.auth.currentUser;
 
       if (!user) {
         throw new Error('Kein Benutzer ist aktuell authentifiziert.');
       }
 
+      const updatedData: Partial<User> = {};
 
-      let updatedData: Partial<User> = {};
-
-      if (this.userEditfullName) {
-        let [firstName, lastName] = this.userEditfullName.split(' ');
+      if (this.userEditfullName && this.userEditfullName.trim()) {
+        const [firstName, ...lastNameParts] = this.userEditfullName
+          .trim()
+          .split(/\s+/);
         updatedData.firstName =
-          firstName?.trim() || user.displayName?.split(' ')[0] || '';
+          firstName || user.displayName?.split(' ')[0] || '';
         updatedData.lastName =
-          lastName?.trim() || user.displayName?.split(' ')[1] || '';
+          lastNameParts.join(' ') || user.displayName?.split(' ')[1] || '';
       }
 
-      if (this.userEditEmail && this.userEditEmail.trim() !== user.email) {
-        if (!this.verificationPassword && !this.isPasswordRequired) {
-          this.isPasswordRequired = true;
-          this.pendingSaveChanges = true;
-          return;
+      const currentEmail = user.email || this.user?.email || '';
+      if (this.userEditEmail && this.userEditEmail.trim() !== currentEmail) {
+        if (user.isAnonymous) {
+          updatedData.email = this.userEditEmail.trim();
+        } else {
+          if (!this.verificationPassword && !this.isPasswordRequired) {
+            this.isPasswordRequired = true;
+            this.pendingSaveChanges = true;
+            return;
+          }
+
+          await verifyBeforeUpdateEmail(user, this.userEditEmail.trim());
+
+          updatedData.pendingEmail = this.userEditEmail.trim();
+          this.toastService.showToast(
+            'Bitte überprüfen Sie Ihre neue E-Mail-Adresse. Die Änderung wird wirksam, sobald Sie die E-Mail bestätigen.'
+          );
         }
-
-        // await this.authService.reauthenticateUser(
-        //   user.email!,
-        //   this.verificationPassword
-        // );
-        await verifyBeforeUpdateEmail(user, this.userEditEmail.trim());
-
-        updatedData.pendingEmail = this.userEditEmail.trim();
-        this.toastService.showToast(
-          'Bitte überprüfen Sie Ihre neue E-Mail-Adresse. Die Änderung wird wirksam, sobald Sie die E-Mail bestätigen.'
-        );
       }
 
       if (this.selectedAvatar) {
@@ -166,11 +184,13 @@ export class UserProfileComponent {
 
       if (Object.keys(updatedData).length > 0) {
         await this.authService.updateUserData(user.uid, updatedData);
-
-
-        this.userService.setUser({ ...this.user, ...updatedData } as User);
+        const mergedUser = new User({ ...(this.user as any), ...updatedData });
+        this.user = mergedUser;
+        this.userService.setUser(mergedUser);
       }
 
+      this.userEditfullName = '';
+      this.userEditEmail = '';
       this.isEditing = false;
     } catch (error) {
       console.error('Fehler bei der Editierung:', error);
@@ -228,9 +248,10 @@ export class UserProfileComponent {
         this.userEditEmail
       );
       this.isEmailInUse = emailUsed;
-      let currentUser = this.auth.currentUser;
+      const currentUser = this.auth.currentUser;
+      const currentEmail = currentUser?.email || this.user?.email || '';
 
-      if (emailUsed || this.userEditEmailInput.value == currentUser?.email) {
+      if (emailUsed || this.userEditEmailInput.value == currentEmail) {
         this.emailErrorMessage = 'Diese E-Mail-Adresse wird bereits verwendet.';
       } else {
         this.emailErrorMessage = 'Diese E-Mail ist leider ungültig.';

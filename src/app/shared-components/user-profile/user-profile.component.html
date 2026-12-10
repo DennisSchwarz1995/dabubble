@@ -63,6 +63,7 @@
         alt="selected_avatar"
         class="selected-avatar user-edit-selected-avatar"
         (mouseenter)="openAvatarList()"
+        (click)="openAvatarList()"
       />
 
       @if(isAvatarListOpen) {
@@ -98,13 +99,13 @@
           <input
             class="auth-input"
             type="text"
-            [placeholder]="user ? user.firstName + ' ' + user.lastName : ''"
+            [placeholder]="user ? (user.firstName + ' ' + user.lastName).trim() : ''"
             [(ngModel)]="userEditfullName"
             name="fullName"
             #userEditfullNameInput="ngModel"
-            required
             pattern="[a-zA-ZÀ-ž\s\-]+"
             [maxLength]="30"
+            (input)="validateFullName()"
             (change)="validateFullName()"
           />
           <img
@@ -144,6 +145,7 @@
             name="userEditEmail"
             #userEditEmailInput="ngModel"
             email
+            (input)="validateEmail(userEditEmailInput.value)"
             (change)="
               isEmailAlreadyUsed(); validateEmail(userEditEmailInput.value)
             "
@@ -169,7 +171,7 @@
       </div>
 
       <div class="user-edit-button-container">
-        <button (click)="toggleEdit()" class="secondary-button">
+        <button type="button" (click)="toggleEdit()" class="secondary-button">
           Abbrechen
         </button>
         <button
