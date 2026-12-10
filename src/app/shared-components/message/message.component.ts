@@ -484,9 +484,7 @@ async deleteMessageDoc(messageRef: DocumentReference<DocumentData>){
     } catch (error) {
       console.error(error)
     } finally {
-      if (this.activeChannel){
-        this.resetHasJustReactedBoolean();
-      }
+      this.resetHasJustReactedBoolean();
     }
   }
 
