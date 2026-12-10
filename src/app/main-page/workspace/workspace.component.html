@@ -6,7 +6,7 @@
 
                  <section class="search-bar">
                     <div class="search-bar-input-container">
-                      <input (keyup)="searchDevspace()" ngModel [(ngModel)]="searchTerm" class="search-bar-input"
+                      <input (input)="searchDevspace()" ngModel [(ngModel)]="searchTerm" class="search-bar-input"
                         placeholder="Gehe zu..." type="text" />
                       <div class="search-bar-input-icon-container">
                         @if (!searching) {
@@ -22,20 +22,16 @@
                     <div class="drop-down-div">
                       <div class="scroll-div">
           
-                        @if(searchResults.length > 0 || searchedUsers.length > 0) {
-                          @if(searchResults.length > 0){
-                            <div class="section-header">Nachrichten</div>
-                            @for (result of searchResults; track $index) {
-                              <div class="message-list" (click)="setActiveChannel(result.channel)">
-                                <b>{{result.channel.name}}</b>
-                                <div>
-                                  {{result.senderName}}:
-                                  {{result.messageText}}
-                                </div>
+                        @if(channelResults.length > 0 || searchedUsers.length > 0 || searchResults.length > 0) {
+                          @if(channelResults.length > 0){
+                            <div class="section-header">Channels</div>
+                            @for (channel of channelResults; track $index) {
+                              <div class="user-list" (click)="setActiveChannel(channel)">
+                                <div># {{ channel.name }}</div>
                               </div>
                             }
                           }
-          
+
                           @if(searchedUsers.length > 0){
                             <div class="section-header">Benutzer</div>
                             @for (user of searchedUsers; track $index) {
@@ -44,6 +40,19 @@
                                 <div>
                                   {{user.firstName}}
                                   {{user.lastName}}
+                                </div>
+                              </div>
+                            }
+                          }
+
+                          @if(searchResults.length > 0){
+                            <div class="section-header">Nachrichten</div>
+                            @for (result of searchResults; track $index) {
+                              <div class="message-list" (click)="setActiveChannel(result.channel)">
+                                <b># {{result.channel.name}}</b>
+                                <div>
+                                  {{result.senderName}}:
+                                  {{result.messageText}}
                                 </div>
                               </div>
                             }

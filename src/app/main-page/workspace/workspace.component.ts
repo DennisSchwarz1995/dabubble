@@ -61,6 +61,7 @@ export class WorkspaceComponent {
   messages$!: Observable<Message[]>;
   allMessages: Message[] = [];
   searchResults: Message[] = [];
+  channelResults: Channel[] = [];
   showDropDown: boolean = false;
 
 
@@ -73,13 +74,20 @@ export class WorkspaceComponent {
   ){}
 
 
-  ngOnInit(){
-    this.getCurrentUser();
+  ngOnInit() {
+    this.loadUsers();
+    this.getAllChannels();
+    this.authSubscription = this.authService.getUserStatus().subscribe((user) => {
+      const prevId = this.currentUser?.id;
+      this.currentUser = user;
+      if (user?.id && user.id !== 'guest' && user.id !== prevId) {
+        this.getAllChannelsForCurrentUser();
+      }
+    });
   }
 
-
-  async getCurrentUser(){
-    this.currentUser = await this.authService.getFullUser();
+  ngOnDestroy() {
+    this.authSubscription?.unsubscribe();
   }
 
 
@@ -117,41 +125,75 @@ export class WorkspaceComponent {
 
 
   searchDevspace() {
-    if (!this.searchTerm || this.searchTerm.trim().length === 0) {
+    const rawTerm = this.searchTerm?.trim() ?? '';
+    if (!rawTerm) {
       this.resetSearch();
       return;
     }
+
     this.showDropDown = true;
     this.searching = true;
-    this.searchUser();
-    this.getAllChannels();
-    
+
+    if (rawTerm.startsWith('#')) {
+      const q = rawTerm.slice(1).trim().toLowerCase();
+      this.searchedUsers = [];
+      this.searchResults = [];
+      this.channelResults = q
+        ? this.allUserChannels.filter((c) => c.name.toLowerCase().includes(q))
+        : [...this.allUserChannels];
+    } else if (rawTerm.startsWith('@')) {
+      const q = rawTerm.slice(1).trim().toLowerCase();
+      this.channelResults = [];
+      this.searchResults = [];
+      this.searchedUsers = q
+        ? this.filterUsersByQuery(q)
+        : [...this.users];
+    } else {
+      const q = rawTerm.toLowerCase();
+      this.channelResults = this.allUserChannels.filter((c) =>
+        c.name.toLowerCase().includes(q)
+      );
+      this.searchedUsers = this.filterUsersByQuery(q);
+      this.filterSearchResults(q);
+    }
   }
 
   resetSearch() {
     this.searchResults = [];
     this.searchedUsers = [];
+    this.channelResults = [];
     this.showDropDown = false;
     this.searching = false;
     this.searchTerm = '';
   }
 
-  searchUser() {
+  loadUsers() {
+    const excludedNames = ['Guest', 'Welcome-Bot', 'Question-Bot'];
     const userCollection = collection(this.firestore, 'users');
     this.allUsers$ = collectionData(userCollection, {
       idField: 'id',
     }) as Observable<User[]>;
 
     this.allUsers$.subscribe((changes) => {
-      this.users = changes;
-      this.searchedUsers = this.users.filter(
-        (filterResult) =>
-          filterResult.firstName
-            .toLowerCase()
-            .includes(this.searchTerm.toLowerCase()) ||
-          filterResult.lastName
-            .toLowerCase()
-            .includes(this.searchTerm.toLowerCase())
+      this.users = changes.filter(
+        (user) =>
+          user.id !== this.currentUser?.id &&
+          !excludedNames.includes(user.firstName)
+      );
+      if (this.searching) {
+        this.searchDevspace();
+      }
+    });
+  }
+
+  private filterUsersByQuery(query: string): User[] {
+    return this.users.filter((user) => {
+      const fullName = `${user.firstName} ${user.lastName}`
+        .trim()
+        .toLowerCase();
+      return (
+        fullName.includes(query) ||
+        (user.email ?? '').toLowerCase().includes(query)
       );
     });
   }
@@ -172,12 +214,18 @@ export class WorkspaceComponent {
   async getAllChannelsForCurrentUser() {
     this.getUserChannels();
     await this.fetchMessagesForChannels();
-    this.filterSearchResults();
+    if (this.searching) {
+      this.searchDevspace();
+    }
   }
 
   getUserChannels() {
+    if (!this.currentUser?.id || this.currentUser.id === 'guest') {
+      this.allUserChannels = [];
+      return;
+    }
     this.allUserChannels = this.allChannels.filter((channel) =>
-      channel.userIds.includes(this.currentUser!.id)
+      channel.userIds?.includes(this.currentUser!.id)
     );
   }
 
@@ -199,9 +247,13 @@ export class WorkspaceComponent {
     this.allMessages = Array.from(messagesMap.values());
   }
 
-  filterSearchResults() {
+  filterSearchResults(query: string = this.searchTerm.trim().toLowerCase()) {
+    if (!query) {
+      this.searchResults = [];
+      return;
+    }
     this.searchResults = this.allMessages.filter((message) =>
-      message.messageText.toLowerCase().includes(this.searchTerm.toLowerCase())
+      (message.messageText ?? '').toLowerCase().includes(query)
     );
   }
 }
