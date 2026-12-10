@@ -26,16 +26,16 @@ export class HeaderUserDialogComponent {
     private chatService: ChatService,
     private threadService: ThreadService
   ) {}
-  signOut() {
-    this.authService.signOut();
-    this.authService.setOnlineStatus(false);
+  async signOut() {
     this.threadService.deactivateThread();
     this.channelService.clearActiveChannel();
     this.chatService.clearActiveChat();
 
-    setTimeout(() => {
-      this.router.navigate(['/login']);
-    }, 200);
+    if (!this.authService.isGuestUser()) {
+      await this.authService.setOnlineStatus(false);
+    }
+    await this.authService.signOut();
+    this.router.navigate(['/login']);
   }
 
   openUserProfile() {

@@ -54,22 +54,31 @@ export class AuthService {
     return signInWithEmailAndPassword(this.auth, email, password);
   }
 
+  isGuestUser(): boolean {
+    return Boolean(this.auth.currentUser?.isAnonymous);
+  }
+
   async signOut(): Promise<void> {
-    let currentUser = this.auth.currentUser;
+    const currentUser = this.auth.currentUser;
 
     if (currentUser && currentUser.isAnonymous) {
       try {
-        let userRef = doc(this.firestore, `users/${currentUser.uid}`);
-        await signOut(this.auth);
+        const userRef = doc(this.firestore, `users/${currentUser.uid}`);
         await deleteDoc(userRef);
+      } catch (error) {
+        console.error('Fehler beim Löschen der anonymen Benutzerdaten:', error);
+      }
+      try {
         await currentUser.delete();
-        
+        return;
       } catch (error) {
         console.error('Fehler beim Löschen des anonymen Benutzers:', error);
       }
-    } 
+    }
 
-    await signOut(this.auth);
+    if (this.auth.currentUser) {
+      await signOut(this.auth);
+    }
   }
 
   signInWithGoogle() {
@@ -77,14 +86,22 @@ export class AuthService {
     return signInWithPopup(this.auth, provider);
   }
 
-  saveUserData(uid: string, userData: any) {
+  async saveUserData(uid: string, userData: any) {
     const userRef = doc(this.firestore, `users/${uid}`);
-    return setDoc(userRef, userData, { merge: true });
+    await setDoc(userRef, userData, { merge: true });
+    const fullUser = await this.getFullUser();
+    if (fullUser) {
+      this.userStatus.next(fullUser);
+    }
   }
 
-  updateUserData(uid: string, updatedData: Partial<User>) {
-    let userRef = doc(this.firestore, `users/${uid}`);
-    return updateDoc(userRef, updatedData);
+  async updateUserData(uid: string, updatedData: Partial<User>) {
+    const userRef = doc(this.firestore, `users/${uid}`);
+    await updateDoc(userRef, updatedData);
+    const fullUser = await this.getFullUser();
+    if (fullUser) {
+      this.userStatus.next(fullUser);
+    }
   }
 
   getUserStatus() {
@@ -135,13 +152,19 @@ export class AuthService {
       const userSnap = await getDoc(userRef);
       const userFirestoreData = userSnap.data() as userData | undefined;
 
+      const isAnonymous = currentUser.isAnonymous;
       const userData: userData = {
         id: currentUser.uid,
-        email: currentUser.email ?? '',
-        firstName: userFirestoreData?.firstName ?? '',
+        email:
+          currentUser.email ||
+          userFirestoreData?.email ||
+          (isAnonymous ? 'guest@example.com' : ''),
+        firstName:
+          userFirestoreData?.firstName || (isAnonymous ? 'Guest' : ''),
         lastName: userFirestoreData?.lastName ?? '',
-        avatar: userFirestoreData?.avatar ?? '',
-        isOnline: userFirestoreData?.isOnline ?? false,
+        avatar:
+          userFirestoreData?.avatar || 'assets/img/avatar_empty.png',
+        isOnline: userFirestoreData?.isOnline ?? isAnonymous,
         pendingEmail: userFirestoreData?.pendingEmail ?? '',
         lastReactions: userFirestoreData?.lastReactions ?? [],
       };
@@ -159,7 +182,7 @@ export class AuthService {
       firstName: 'Guest',
       lastName: '',
       email: '',
-      avatar: './../../../assets/img/avatar_empty.png',
+      avatar: 'assets/img/avatar_empty.png',
       isOnline: false,
     });
   }
