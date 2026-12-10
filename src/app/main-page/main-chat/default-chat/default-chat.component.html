@@ -2,8 +2,8 @@
     <span class="title">Neue Nachricht</span>
     <div class="input-container">
         <span class="input-prefix">An:</span>
-        <input type="text" [(ngModel)]="inputValue" (keyup)="checkInputValue()" (blur)="checkForValidReceiverInput()">
-        @if(displayCustomPlaceholder){
+        <input type="text" [(ngModel)]="inputValue" (input)="checkInputValue()" (blur)="checkForValidReceiverInput()">
+        @if(displayCustomPlaceholder && !inputValue){
             <span class="custom-placeholder">#channel, oder &#64;jemand oder E-Mail Adresse</span>
         }
     </div>
@@ -15,29 +15,28 @@
     }
     
 
-    @if(showChannelDropdown){
+    @if(showChannelDropdown || showUserDropdown){
         <div class="drop-down-div">
             <div class="scroll-div">
-                @for (channel of filteredChannels; track $index) {
-                    <div class="channel-title-div">
-                        <div class="channel-title-container" (click)="setReceiver(channel)">
-                            <img src= './../../../../assets/img/tag2.png'>
-                            <span class="channel-title">{{channel.name}}</span>
+                @if(showChannelDropdown){
+                    @for (channel of filteredChannels; track $index) {
+                        <div class="channel-title-div">
+                            <div class="channel-title-container" (click)="setReceiver(channel)">
+                                <img src= './../../../../assets/img/tag2.png'>
+                                <span class="channel-title">{{channel.name}}</span>
+                            </div>
                         </div>
-                    </div>
+                    }
                 }
-            </div>
-        </div>
-    }@else if(showUserDropdown){
-        <div class="drop-down-div">
-            <div class="scroll-div">
-                @for (user of filteredUsers; track $index) {
-                    <div class="user-div" (click)="setReceiver(user)">
-                        <div class="user-avatar-div">
-                            <img src="{{user.avatar}}" class="user-img">
+                @if(showUserDropdown){
+                    @for (user of filteredUsers; track $index) {
+                        <div class="user-div" (click)="setReceiver(user)">
+                            <div class="user-avatar-div">
+                                <img src="{{user.avatar}}" class="user-img">
+                            </div>
+                            <span class="user-name">{{user.firstName + ' ' + user.lastName}}</span>
                         </div>
-                        <span class="user-name">{{user.firstName + ' ' + user.lastName}}</span>
-                    </div>
+                    }
                 }
             </div>
         </div>

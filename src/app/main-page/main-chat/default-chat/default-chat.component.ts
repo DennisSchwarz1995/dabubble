@@ -48,6 +48,12 @@ export class DefaultChatComponent {
     this.getAllUsers();
     this.subscribeToInvalidReceiverSubject();
     this.subscribeToActiveReceiver();
+    this.authService.getUserStatus().subscribe((user) => {
+      if (user && user.id !== 'guest') {
+        this.currentUser = user;
+        this.getAllChannelsForCurrentUser();
+      }
+    });
   }
 
   subscribeToInvalidReceiverSubject() {
@@ -115,51 +121,63 @@ export class DefaultChatComponent {
   
   checkInputValue() {
     this.displayInvalidReceiverMsg = false;
-    if (this.inputValue.startsWith('#')) {
-      this.showUserDropdown = false;
-      this.showChannelDropdown = true;
-      this.setFilteredChannels();
-    } else if (this.inputValue.startsWith('@')) {
+    const raw = this.inputValue.trim();
+
+    if (!raw) {
       this.showChannelDropdown = false;
-      this.showUserDropdown = true;
-      this.setFilteredUsers();
+      this.showUserDropdown = false;
+      this.receiverService.resetReceiver();
+      return;
+    }
+
+    if (raw.startsWith('#')) {
+      this.showUserDropdown = false;
+      this.setFilteredChannels(raw.slice(1).trim().toLowerCase());
+    } else if (raw.startsWith('@')) {
+      this.showChannelDropdown = false;
+      this.setFilteredUsers(raw.slice(1).trim().toLowerCase());
     } else {
-      this.showChannelDropdown = false;
-      this.showUserDropdown = false;
+      const query = raw.toLowerCase();
+      this.filterChannels(query);
+      this.filterUsers(query);
     }
   }
 
-  setFilteredChannels() {
-    if (this.inputValue.length > 1) {
-      this.filterChannels();
+  setFilteredChannels(query: string = '') {
+    if (query.length > 0) {
+      this.filterChannels(query);
     } else {
       this.filteredChannels = [...this.allUserChannels];
+      this.showChannelDropdown = this.filteredChannels.length > 0;
     }
   }
 
-  setFilteredUsers() {
-    if (this.inputValue.length > 1) {
-      this.filterUsers();
+  setFilteredUsers(query: string = '') {
+    if (query.length > 0) {
+      this.filterUsers(query);
     } else {
       this.filteredUsers = [...this.allUsers];
+      this.showUserDropdown = this.filteredUsers.length > 0;
     }
   }
 
-  filterChannels() {
-    const trimmedInput = this.inputValue.slice(1).toLowerCase();
+  filterChannels(trimmedInput: string) {
     this.filteredChannels = this.allUserChannels.filter((channel) =>
-      channel.name.toLowerCase().startsWith(trimmedInput)
+      channel.name.toLowerCase().includes(trimmedInput)
     );
     this.showChannelDropdown = this.filteredChannels.length > 0;
   }
 
-  filterUsers() {
-    const trimmedInput = this.inputValue.slice(1).toLowerCase();
-    this.filteredUsers = this.allUsers.filter(
-      (user) =>
-        user.firstName.toLowerCase().startsWith(trimmedInput) ||
-        user.lastName.toLowerCase().startsWith(trimmedInput)
-    );
+  filterUsers(trimmedInput: string) {
+    this.filteredUsers = this.allUsers.filter((user) => {
+      const fullName = `${user.firstName} ${user.lastName}`
+        .trim()
+        .toLowerCase();
+      return (
+        fullName.includes(trimmedInput) ||
+        (user.email ?? '').toLowerCase().includes(trimmedInput)
+      );
+    });
     this.showUserDropdown = this.filteredUsers.length > 0;
   }
 
@@ -168,10 +186,12 @@ export class DefaultChatComponent {
       this.inputValue = '#' + receiver.name;
       this.receiverService.setReceiver(receiver);
       this.showChannelDropdown = false;
+      this.showUserDropdown = false;
     } else if ('email' in receiver) {
-      this.inputValue = receiver.firstName + ' ' + receiver.lastName;
+      this.inputValue = `${receiver.firstName} ${receiver.lastName}`.trim();
       this.receiverService.setReceiver(receiver);
       this.showUserDropdown = false;
+      this.showChannelDropdown = false;
     }
   }
 
@@ -179,7 +199,7 @@ export class DefaultChatComponent {
     if ('creator' in receiver) {
       this.inputValue = '#' + receiver.name;
     } else if ('email' in receiver) {
-      this.inputValue = receiver.firstName + ' ' + receiver.lastName;
+      this.inputValue = `${receiver.firstName} ${receiver.lastName}`.trim();
     }
   }
 
@@ -189,19 +209,28 @@ export class DefaultChatComponent {
       this.showChannelDropdown = false;
     }, 200);
 
-    if (this.inputValue.startsWith('@')) {
-      this.checkForValidUserNameInput();
-    } else if (this.inputValue.startsWith('#')) {
-      this.checkForValidChannelInput();
-    } else if (this.isEmail(this.inputValue)) {
+    const raw = this.inputValue.trim();
+    if (!raw) {
+      return;
+    }
+
+    if (raw.startsWith('@')) {
+      this.checkForValidUserNameInput(raw.slice(1).trim().toLowerCase());
+    } else if (raw.startsWith('#')) {
+      this.checkForValidChannelInput(raw.slice(1).trim().toLowerCase());
+    } else if (this.isEmail(raw)) {
       this.checkForValidUserMailInput();
+    } else {
+      const normalized = raw.toLowerCase();
+      this.checkForValidChannelInput(normalized);
+      this.checkForValidUserNameInput(normalized);
     }
   }
 
   checkForValidUserMailInput() {
-    const inputUserMail = this.inputValue.toLowerCase();
+    const inputUserMail = this.inputValue.trim().toLowerCase();
     const foundUser = this.allUsers.find(
-      (user) => user.email === inputUserMail
+      (user) => (user.email ?? '').toLowerCase() === inputUserMail
     );
 
     if (foundUser) {
@@ -216,12 +245,11 @@ export class DefaultChatComponent {
     return emailRegex.test(input);
   }
 
-  checkForValidUserNameInput() {
-    if (this.inputValue.length > 1) {
-      const inputUserName = this.inputValue.slice(1).toLowerCase();
+  checkForValidUserNameInput(inputUserName: string) {
+    if (inputUserName.length > 0) {
       const foundUser = this.allUsers.find(
         (user) =>
-          (user.firstName + ' ' + user.lastName).toLowerCase() === inputUserName
+          `${user.firstName} ${user.lastName}`.trim().toLowerCase() === inputUserName
       );
 
       if (foundUser) {
@@ -230,10 +258,9 @@ export class DefaultChatComponent {
     }
   }
 
-  checkForValidChannelInput() {
-    if (this.inputValue.length > 1) {
-      const inputChannelName = this.inputValue.slice(1).toLowerCase();
-      const foundChannel = this.allChannels.find(
+  checkForValidChannelInput(inputChannelName: string) {
+    if (inputChannelName.length > 0) {
+      const foundChannel = this.allUserChannels.find(
         (channel) => channel.name.toLowerCase() === inputChannelName
       );
 
